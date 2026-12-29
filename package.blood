@@ -1,5 +1,5 @@
 Package {
     name: "chromium_core_blood"
-    version: "0.2.0"
+    version: "0.3.0"
     entry: "chromium_core_blood.main"
 }

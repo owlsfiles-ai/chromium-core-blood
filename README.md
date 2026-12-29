@@ -1,76 +1,90 @@
 # chromium-core-blood
 
-Clean-room **browser-core seed** written from scratch in Blood (pre-alpha 0.0.26, anomalyco/blood), inspired by
-Chromium architecture. This is **not** Chromium, is not affiliated with
-Google, and is **not a full browser**: no JavaScript engine, no TLS, no
-networking, no CSS layout or paint. It is the testable core a browser is
-built around, started honestly at version 0.1.0.
+Graphical browser written in **Blood** (pre-alpha 0.0.26, anomalyco/blood),
+developed by an AI agent (حُميد, assistant to Hamza) with human review.
+Not affiliated with Google; this is not the original browser.
 
-Developed by an AI agent (حُميد, assistant to Hamza) with human review.
+## Download (v0.3.0, Linux x86_64)
 
-## Download
+- Release: https://github.com/owlsfiles-ai/chromium-core-blood/releases/tag/v0.3.0
+- Direct: https://github.com/owlsfiles-ai/chromium-core-blood/releases/download/v0.3.0/chromium-core-blood-linux-x86_64.tar.gz
 
-- Release: https://github.com/owlsfiles-ai/chromium-core-blood/releases/tag/v0.1.0
-- Direct: https://github.com/owlsfiles-ai/chromium-core-blood/releases/download/v0.1.0/chromium-core-blood-linux-x86_64.tar.gz
-
-## What works today
-
-- **URL policy**: http/https allowlist only; `javascript:`, `data:`, `file:`
-  rejected; credentials in URLs rejected; control/bidi/zero-width/backslash
-  rejected; private/loopback hosts rejected including numeric IP spellings
-  (`127.1`, `2130706433`, `0x7f.0.0.1`); default ports and dot-segments
-  normalized; non-ASCII hosts must use visible punycode.
-- **HTML extraction**: reader-mode text and title; `script`, `style`, `svg`,
-  `math`, `iframe`, `form` and friends never become text; entities decoded
-  before link scheme checks, so `javas&#x09;cript:` is blocked.
-- **Links**: relative and protocol-relative resolution against a base URL,
-  first `href` wins, blocked links reported instead of dropped silently.
-- **Session history**: back/forward with forward-truncation on new navigation.
-- **Site isolation**: a stable site key and renderer process bucket per
-  site; prerender allowed only for same-site https links.
-
-## Usage
-
-```
-chromium-core-blood url https://example.com/a?utm_source=x&id=7
-chromium-core-blood render samples/page.html
-chromium-core-blood links samples/page.html https://example.com/start
+```sh
+tar xzf chromium-core-blood-linux-x86_64.tar.gz
+./chromium_core_blood doctor          # check the external engine + tools
+./chromium_core_blood gui             # graphical browser window
+./chromium_core_blood gui example.com # open a site; words become a DuckDuckGo search
+./chromium_core_blood shell           # Blood-owned shell window (see below)
 ```
 
-## Build and test
+Requirements: a Chromium-family browser (Chromium/Chrome/Brave/Edge) installed for rendering
+(or set `BLOOD_BROWSER_ENGINE=/path/to/browser`); `curl` and `node` for the
+text commands. In root containers set `BLOOD_BROWSER_NO_SANDBOX=1`.
 
+## Honest architecture — who does what
+
+Blood's `ui` package has native windows but **no webview** (checked
+2026-12-29), and we do not hand-roll TLS or a JavaScript engine. So:
+
+- **Blood owns**: URL policy (scheme allowlist, credentials/private-host
+  rejection, punycode), omnibox resolution (URL / bare domain / search),
+  profile, extension, start/new-tab page, seeded bookmarks, and in
+  `shell` mode the entire window shell.
+- **External engine renders**: page layout/CSS/JS/TLS/video come from
+  a Chromium-family browser (Chromium/Chrome/Brave/Edge) found on your system. The engine used is printed at launch.
+
+Two graphical modes:
+
+1. `gui [url|search]` — opens the engine window directly with our profile,
+   extension (new-tab page with search + recent history, popup), seeded
+   bookmarks and start page. Tabs, address bar, back/forward/reload,
+   bookmarks, history, find, zoom, passwords, extensions: the engine's,
+   so this is as usable as the original engine.
+2. `shell [url|search]` — Blood-owned shell: our tabs, address bar,
+   back/forward/reload/home, bookmarks bar + star, history panel, find,
+   zoom, Ctrl+T/W/L/R, mouse/wheel/keyboard forwarding (including Arabic
+   text insertion). It drives a headless Chromium-family engine over the
+   DevTools protocol and paints its screencast. Limits vs `gui`: screencast
+   latency, no native text selection/clipboard sync, no downloads UI,
+   no password manager, fixed local debugging port.
+
+- **Site isolation**: the engine is launched with `--site-per-process`;
+  Blood computes a site key and a renderer process bucket (0-63) per site,
+  shown in the `shell` status bar and as the extension badge/popup.
+
+## Text commands (kept from v0.2.0)
+
+```sh
+./chromium_core_blood browse https://example.com   # curl fetch, title, reader text, numbered links
+./chromium_core_blood js 'console.log(6*7)'        # node (V8)
+./chromium_core_blood url https://example.com/a?utm_source=x
+./chromium_core_blood render samples/page.html
+./chromium_core_blood links samples/page.html https://example.com/start
 ```
-blood test   # 8 tests, Blood 0.0.26 pinned
-blood run -- url https://example.com/
+
+## Verified 2026-12-29
+
+- `blood test`: 11/11 passed (URL policy, tracking/site logic, omnibox,
+  percent-encoding, shell/extension assets).
+- `gui` and `shell` launched under Xvfb with Chromium 162 (snapshot):
+  window processes running, profile/extension/bookmarks created, shell
+  tab navigated to a local test page and painted it (screenshot checked,
+  page JS result visible), `browse https://example.com` live.
+
+## Limits vs the original
+
+No own rendering/TLS/JS engine; no sync account, no extension store
+(branded Chrome may ignore `--load-extension`; Chromium accepts it),
+no mobile build, Linux-first. Blood is early pre-alpha with no backward
+compatibility before 1.0. Do not use in production.
+
+## Build
+
+```sh
+blood test
+blood build --release -o chromium_core_blood   # Blood 0.0.26 pinned
 ```
-
-Blood is early pre-alpha with no backward compatibility before 1.0;
-its ownership checker has known gaps. Do not use in production.
-
-## Roadmap (in order, no skipped stages)
-
-1. WHATWG URL/HTML conformance test vectors, differential testing against
-   the other three sibling cores so parsers cannot disagree on a host.
-2. HTTP fetch with redirect re-validation per hop and DNS pinning (SSRF),
-   then TLS via a vetted library — never hand-rolled crypto.
-3. DOM tree, CSS cascade subset, text layout, then a real window.
-4. JavaScript only via an existing engine with process isolation.
 
 ## License
 
-BSD-3-Clause — chosen to match the Chromium lineage: the permissive license Chromium itself uses, maximizing reuse of this core.
-
-## v0.2.0 — working text browser (tested live 2026-12-29)
-
-Standing on the shoulders of giants: curl (TLS/OpenSSL) fetch, node (V8) JS — declared dependency. Our code owns URL policy,
-extraction, links, history and the shell.
-
-    chromium-core-blood browse https://example.com   # real fetch, title, text, numbered links, inline scripts
-    chromium-core-blood js 'console.log(6*7)'
-
-Verified live: `browse https://example.com` and an Arabic Wikipedia page
-(Rust), unit tests green. Honest limits: no CSS layout, images, window,
-cookies, or DOM API for page scripts yet — not a full Firefox/Chromium.
-
-Download: https://github.com/owlsfiles-ai/chromium-core-blood/releases/download/v0.2.0/chromium-core-blood-linux-x86_64.tar.gz
-Licence: BSD-3-Clause. Not affiliated with Mozilla or Google.
+BSD-3-Clause.
